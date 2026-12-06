@@ -640,8 +640,8 @@ class EchoLivePage(QWidget):
         return EchoPanelSnapshot(
             name=observation.name or "名稱待確認" if observation else "等待聲骸辨識",
             level=observation.level if observation else None,
-            score=None if missing else recommendation.score,
-            target_score=recommendation.target_score,
+            score=None if missing or self._analysis_pending else recommendation.score,
+            target_score=None if self._analysis_pending else recommendation.target_score,
             save_advice="資料不足, 請先確認" if missing else recommendation.save_advice,
             upgrade_advice="資料不足, 請先確認"
             if missing
@@ -1282,6 +1282,15 @@ class EchoLivePage(QWidget):
         """Keep one coherent result visible while its replacement is calculated."""
 
         self._analysis_pending = pending
+        self.cumulative_score_label.setVisible(not pending)
+        self.score_range_label.setVisible(not pending)
+        recommendation = self._last_recommendation
+        has_target = recommendation.target_score is not None and not pending
+        self.score_delta_label.setVisible(has_target)
+        self.probability_label.setVisible(has_target and not recommendation.is_same_echo)
+        self.target_condition_label.setVisible(
+            not pending and bool(recommendation.target_condition)
+        )
         self.presentation_changed.emit()
         self.analysis_refresh_label.setText(
             "正在更新辨識與評分; 下方保留上次完成的結果, 完成後會一起更新。"
@@ -1369,7 +1378,7 @@ class EchoLivePage(QWidget):
         self.score_range_label.setText(f"期望 {expected} · 範圍 {score_range}")
         self.score_range_label.setToolTip("升滿 +25、調諧五條副詞條後的預估得分。")
         target = recommendation.target_score
-        self.probability_label.setVisible(not recommendation.is_same_echo)
+        self.probability_label.setVisible(target is not None and not recommendation.is_same_echo)
         if target is not None:
             self.probability_label.setText(
                 f"超越現有機率 {_format_probability(recommendation.target_probability)}"

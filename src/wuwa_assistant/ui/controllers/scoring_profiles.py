@@ -707,7 +707,7 @@ def replacement_to_echo_recommendation(comparison: ReplacementComparison) -> Rec
             target_score=comparison.target.piece.score,
             score_delta=comparison.delta,
         )
-        if not comparison.target_comparable:
+        if not comparison.target_comparable or comparison.delta is None or comparison.delta <= 0:
             recommendation = replace(
                 recommendation,
                 target_condition="",

@@ -221,6 +221,31 @@ def test_unknown_combat_preserves_quality_decision_in_workspace_and_panel(
     assert page.panel_snapshot().upgrade_advice == (view.upgrade_advice or view.conclusion)
 
 
+@pytest.mark.parametrize(
+    ("comparable", "delta", "has_target"),
+    [(False, 12.0, False), (True, 0.0, False), (True, -1.0, False), (True, 12.0, True)],
+)
+def test_replacement_presentation_keeps_own_score(comparable, delta, has_target, equipment):
+    detail = registered_build(equipment)
+    comparison = ReplacementTrainingService(equipment.database.session_factory).evaluate(
+        candidate(detail),
+        data_set_id=equipment.data_set_id,
+        character_id=detail.summary.id,
+        slot_index=5,
+    )
+    assert comparison.evaluation is not None
+    expected = comparison.evaluation.breakdown.score
+    assert expected is not None and expected > 0
+    piece = replace(comparison.target.piece, score=expected - 12.0)
+    target = replace(comparison.target, piece=piece)
+    view = replacement_to_echo_recommendation(
+        replace(comparison, target=target, target_comparable=comparable, delta=delta)
+    )
+    assert view.score == expected
+    assert (view.target_score is not None) is has_target
+    assert view.score_delta == (delta if has_target else None)
+
+
 @pytest.mark.parametrize("missing", ["review", "level", "cost", "set", "main", "subs"])
 def test_quality_fallback_does_not_bypass_necessary_data_or_equipment_gates(equipment, missing):
     detail = registered_build(equipment)
@@ -255,6 +280,10 @@ def test_quality_fallback_does_not_bypass_necessary_data_or_equipment_gates(equi
     assert value.combat is None
     view = replacement_to_echo_recommendation(value)
     assert "可考慮替換" not in view.conclusion
+    if missing in {"cost", "set"}:
+        assert view.score is not None and view.score > 0
+        assert view.target_score is None
+        assert view.target_condition == ""
     assert "依聲骸品質評估" not in view.save_advice
     assert view.save_advice != "戰鬥資料待補"
     assert view.upgrade_advice != "戰鬥資料待補"

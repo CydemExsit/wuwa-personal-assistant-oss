@@ -493,6 +493,82 @@ def test_live_same_echo_values_recalculate_panel_and_preserve_draft(
         assert character.shutdown()
 
 
+@pytest.mark.parametrize("basis", ["selected", "owner", "unknown", "missing_stats", "ambiguous"])
+def test_live_preview_scores_without_replacement_slot(qtbot, history_storage, basis):
+    from wuwa_assistant.application.characters import CreateCharacter
+
+    database, history = history_storage
+    dataset = history.ensure_active_primary_dataset()
+    profiles = ScoringProfileService(database.session_factory)
+    template = next(
+        p
+        for p in profiles.ensure_system_templates(load_template_seed_definitions())
+        if p.template_kind == "generic_dps"
+    )
+    role = CharacterCultivationService(database.session_factory).create_character(
+        data_set_id=dataset,
+        command=CreateCharacter(name="測試角色", scoring_profile_id=template.id),
+    )
+    if basis == "ambiguous":
+        CharacterCultivationService(database.session_factory).create_character(
+            data_set_id=dataset,
+            command=CreateCharacter(name="測試·角色", scoring_profile_id=template.id),
+        )
+    live = _FakeLiveController()
+    page = EchoLivePage()
+    qtbot.addWidget(page)
+    presenter = EchoWorkspacePresenter(
+        live_controller=live,
+        history_service=history,
+        echo_page=page,
+        history_page=EchoHistoryPage(),
+        scoring_workflow=ScoringWorkflowService(database.session_factory, profiles),
+        data_set_id=dataset,
+        app_version="test",
+    )
+    qtbot.addWidget(presenter._history_page)
+    try:
+        presenter.initialize()
+        qtbot.waitUntil(lambda: page.monitor_combo.currentData() == "monitor-1")
+        presenter.start_capture("monitor-1", role.summary.id if basis == "selected" else "", "")
+        qtbot.waitUntil(lambda: presenter._active_capture_id is not None)
+        result = _recognition()
+        result.observation["page_type"] = "echo_selection"
+        if basis in {"owner", "missing_stats", "ambiguous"}:
+            result.observation["is_equipped"] = True
+            result.observation["equipped_character_name"] = "測試角色"
+            result.observation["confidence"]["equipped_character_name"] = 0.97
+        if basis == "missing_stats":
+            result.observation["sub_stats"] = []
+        presenter._handle_recognition(replace(result, page_type="echo_selection"))
+        qtbot.waitUntil(lambda: page._observation is not None and not page._analysis_pending)
+        recommendation = page._last_recommendation
+        if basis in {"selected", "owner"}:
+            assert recommendation.score is not None and recommendation.score > 0
+        else:
+            assert recommendation.score is None
+        assert recommendation.target_score is None
+        assert recommendation.target_condition == ""
+        assert page._observation.assigned_slot_index is None
+        if basis in {"selected", "owner"}:
+            next_result = deepcopy(result)
+            next_result.observation["sub_stats"] = []
+            next_result.observation["current_session"]["local_session_id"] = "echo-session-0002"
+            presenter._handle_recognition(
+                replace(
+                    next_result,
+                    page_type="echo_selection",
+                    source_sequence=result.source_sequence + 1,
+                )
+            )
+            assert page.cumulative_score_label.isHidden()
+            assert page.panel_snapshot().score is None
+            qtbot.waitUntil(lambda: not page._analysis_pending)
+            assert page._last_recommendation.score is None
+    finally:
+        assert presenter.shutdown()
+
+
 def _recognition() -> RecognitionPayload:
     confidence = 0.96
     stat = {

@@ -13,6 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from wuwa_assistant.models.names import character_name_key
 from wuwa_assistant.scoring import (
     CharacterScoringProfile,
     ConditionalWeight,
@@ -110,6 +111,7 @@ class ScoringWorkflowService:
         decision_inputs: DecisionInputs | None = None,
         persist: bool = True,
         character_mode: bool = False,
+        preview_character_id: str | None = None,
     ) -> ScoringEvaluation:
         safe_observation = _json_object(effective_observation, "effective observation")
         snapshot = (
@@ -139,17 +141,45 @@ class ScoringWorkflowService:
                 owner_id = None if echo is None else echo.character_id
                 if owner_id is None and capture is not None:
                     owner_id = capture.assigned_character_id
+                if not persist and capture is None:
+                    owner_id = preview_character_id
+                    # Owner text is enough to select weights, but never to assign
+                    # equipment or infer a replacement slot.
+                    name = safe_observation.get("equipped_character_name")
+                    confidence = safe_observation.get("confidence")
+                    confidence = confidence if isinstance(confidence, dict) else {}
+                    certainty = confidence.get("equipped_character_name")
+                    if (
+                        owner_id is None
+                        and safe_observation.get("is_equipped") is True
+                        and isinstance(name, str)
+                        and name.strip()
+                        and isinstance(certainty, (float, int))
+                        and not isinstance(certainty, bool)
+                        and max(0.90, self.minimum_confidence) <= certainty <= 1.0
+                    ):
+                        matches = [
+                            row.id
+                            for row in session.scalars(
+                                select(CharacterRecord).where(
+                                    CharacterRecord.data_set_id == data_set_id,
+                                    CharacterRecord.archived_at.is_(None),
+                                )
+                            )
+                            if character_name_key(row.name) == character_name_key(name)
+                        ]
+                        owner_id = matches[0] if len(matches) == 1 else None
                 owner = None if owner_id is None else session.get(CharacterRecord, owner_id)
                 if (
-                    capture is None
-                    or capture.data_set_id != data_set_id
+                    (capture is not None and capture.data_set_id != data_set_id)
+                    or (persist and capture is None)
                     or owner is None
                     or owner.data_set_id != data_set_id
                     or owner.archived_at is not None
                 ):
                     raise LookupError("尚未確認聲骸所屬角色, 請先選擇角色或明確指定評分設定檔")
                 character_label = owner.name
-                if echo is not None:
+                if echo is not None and capture is not None:
                     character_state = _character_scoring_state(session, echo.id, capture.id)
                 snapshot = character_profile(
                     self._profiles,

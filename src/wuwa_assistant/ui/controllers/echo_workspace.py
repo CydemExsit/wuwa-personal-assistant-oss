@@ -1527,6 +1527,11 @@ class EchoWorkspacePresenter(QObject):
                 requires_review=latest.requires_review,
                 persist=persist and not self._preview_only,
                 character_mode=not (profile_id or history.capture.scoring_profile_id),
+                preview_character_id=(
+                    history.session.character_id or history.capture.assigned_character_id
+                    if self._preview_only
+                    else None
+                ),
             )
             if replacement is not None and not (profile_id or history.capture.scoring_profile_id):
                 equipped = replacement.equipped_target(
