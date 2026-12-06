@@ -41,6 +41,7 @@ class EquipmentPieceView:
     is_passing: bool | None = None
     fit_alert: str = ""
     fit_summary: str = ""
+    cost: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +148,14 @@ class EquipmentOverviewPage(QWidget):
         self.summary_label = QLabel("等待聲骸資料")
         self.summary_label.setObjectName("EquipmentOverviewSummary")
         self.summary_label.setWordWrap(True)
+        self.hide_c4_button = QPushButton("隱藏 C4")
+        self.hide_c4_button.setObjectName("EquipmentHideC4")
+        self.hide_c4_button.setCheckable(True)
+        self.hide_c4_button.toggled.connect(self._render)
+        self.hide_c4_button.hide()
+        summary_row = QHBoxLayout()
+        summary_row.addWidget(self.summary_label, 1)
+        summary_row.addWidget(self.hide_c4_button)
         self.fit_alert_summary = QLabel()
         self.fit_alert_summary.setObjectName("EquipmentFitSummary")
         self.fit_alert_summary.setWordWrap(True)
@@ -188,7 +197,7 @@ class EquipmentOverviewPage(QWidget):
         layout.setSpacing(6)
         layout.addLayout(controls)
         layout.addLayout(filters)
-        layout.addWidget(self.summary_label)
+        layout.addLayout(summary_row)
         layout.addWidget(self.fit_alert_summary)
         layout.addWidget(self.scroll_area, 1)
 
@@ -254,6 +263,8 @@ class EquipmentOverviewPage(QWidget):
         if not hasattr(self, "cards_grid"):
             return
         show_pieces = self.view_combo.currentData() == "pieces"
+        self.hide_c4_button.setVisible(show_pieces)
+        hide_c4 = show_pieces and self.hide_c4_button.isChecked()
         issues = [
             f"{character.name}第{piece.slot}件 {piece.fit_summary}"
             for character in self._characters
@@ -296,7 +307,11 @@ class EquipmentOverviewPage(QWidget):
         self.weakest_title.setVisible(show_pieces)
         visible = set(self.visible_character_ids)
         pieces = sorted(
-            (piece for piece in self._weakest if piece.character_id in visible),
+            (
+                piece
+                for piece in self._weakest
+                if piece.character_id in visible and (not hide_c4 or piece.cost != 4)
+            ),
             key=lambda piece: (
                 piece.score is None,
                 piece.score if piece.score is not None else 0,

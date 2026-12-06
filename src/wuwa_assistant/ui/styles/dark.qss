@@ -215,7 +215,8 @@ QPushButton#ChoiceSegment {
     min-height: 0;
     padding: 4px 8px;
 }
-QPushButton#ChoiceSegment:checked {
+QPushButton#ChoiceSegment:checked,
+QPushButton#EquipmentHideC4:checked {
     background-color: #e2a0dd;
     color: #2b1530;
     border-color: #e2a0dd;

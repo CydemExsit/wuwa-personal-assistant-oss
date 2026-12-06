@@ -340,6 +340,44 @@ def test_weak_piece_mode_shows_all_equipped_pieces_sorted_lowest_first(
     assert scores == sorted(scores)
 
 
+def test_hide_c4_only_filters_weak_pieces_by_cost(
+    overview_page: EquipmentOverviewPage, qtbot: QtBot
+) -> None:
+    page = overview_page
+    c4 = replace(_piece("owner", 10, slot=1), cost=4)
+    slot4 = replace(_piece("owner", 20, slot=4), cost=1)
+    unknown = _piece("owner", 30, slot=2)
+    pieces = (unknown, slot4, c4)
+    owner = replace(_character("owner", 60), pieces=pieces)
+    _apply(page, (owner,), weakest=pieces)
+    total_summary = page.summary_label.text()
+    assert not page.hide_c4_button.isVisible()
+    page.view_combo.setCurrentIndex(1)
+    assert page.hide_c4_button.isVisible()
+    assert not page.hide_c4_button.isChecked()
+    assert "3 件" in page.summary_label.text()
+    qtbot.mouseClick(page.hide_c4_button, Qt.MouseButton.LeftButton)
+    assert "2 件" in page.summary_label.text()
+    assert [page.weakest_layout.itemAt(i).widget().property("slot") for i in range(2)] == [4, 2]
+    row = page.weakest_layout.itemAt(0).widget()
+    with qtbot.waitSignal(page.piece_requested) as signal:
+        row.findChild(QPushButton).click()
+    assert signal.args == ["owner", 4]
+    page.view_combo.setCurrentIndex(0)
+    assert not page.hide_c4_button.isVisible()
+    assert page.summary_label.text() == total_summary
+    page.view_combo.setCurrentIndex(1)
+    assert page.hide_c4_button.isChecked()
+    _apply(page, (owner,), weakest=(c4,))
+    assert "0 件" in page.summary_label.text()
+    assert page.no_pieces_label.isVisible()
+    qtbot.mouseClick(page.hide_c4_button, Qt.MouseButton.LeftButton)
+    assert "1 件" in page.summary_label.text()
+    assert not page.no_pieces_label.isVisible()
+    _apply(page, (owner,), weakest=pieces)
+    assert page.weakest_layout.count() == 3
+
+
 def test_unused_comparison_control_is_hidden_and_refresh_does_not_change_profile(
     overview_page: EquipmentOverviewPage,
 ) -> None:

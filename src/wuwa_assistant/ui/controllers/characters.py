@@ -1235,6 +1235,7 @@ def _equipment_piece(piece: EquippedEchoScore) -> EquipmentPieceView:
         fit_summary=equipment_fit_alert(piece, brief=True),
         scan_count=piece.rescan_count + 1,
         is_passing=piece.is_passing,
+        cost=piece.cost,
     )
 
 
