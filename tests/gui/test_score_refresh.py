@@ -590,9 +590,9 @@ def test_saving_candidate_switches_to_self_cultivation_and_target_change_restore
     workspace.apply(snapshot)
     qtbot.waitUntil(lambda: workspace.presenter._score_in_flight is None, timeout=30000)
     assert workspace.page.training_panel.title() == "替換目標"
-    assert not workspace.page.probability_label.isHidden()
-    assert not workspace.page.score_delta_label.isHidden()
-    assert "+0.0" in workspace.page.score_delta_label.text()
+    assert workspace.page.probability_label.isHidden()
+    assert workspace.page.score_delta_label.isHidden()
+    assert workspace.page._last_recommendation.score is not None
     workspace.presenter.link_character(snapshot.session.local_session_id, owner, 1)
     qtbot.waitUntil(
         lambda: workspace.page.conclusion_label.text() == "建議升至 +25 並保留", timeout=30000
@@ -603,7 +603,7 @@ def test_saving_candidate_switches_to_self_cultivation_and_target_change_restore
     assert workspace.presenter._scored_evaluation.projection.improvement_target is None
     workspace.database.engine.dispose()
     assert workspace.history.get_history(snapshot.session.id).session.slot_index == 1
-    # A new target must not keep the same-piece heading or hide valid metrics.
+    # An equal-score target changes the heading but keeps comparison fields hidden.
     workspace.history.set_disposition(
         other_receipt.echo_session_id, EchoDisposition.EQUIPPED, character_id=owner, slot_index=2
     )
@@ -616,13 +616,13 @@ def test_saving_candidate_switches_to_self_cultivation_and_target_change_restore
         timeout=30000,
     )
     assert workspace.page.training_panel.title() == "替換目標"
-    assert not workspace.page.probability_label.isHidden()
-    assert not workspace.page.score_delta_label.isHidden()
+    assert workspace.page.probability_label.isHidden()
+    assert workspace.page.score_delta_label.isHidden()
     assert workspace.presenter._scored_evaluation.projection.improvement_target is not None
     workspace.presenter.clear_training_target()
     qtbot.waitUntil(lambda: workspace.presenter._score_in_flight is None, timeout=30000)
     assert workspace.page.training_panel.isHidden()
-    assert not workspace.page.probability_label.isHidden()
+    assert workspace.page.probability_label.isHidden()
 
 
 def _comparison(workspace, *, slot=1, baseline=50.0, comparable=True):
@@ -723,7 +723,7 @@ def test_changing_target_during_compare_rejects_old_score_and_metrics(
 ):
     comparisons = {
         1: _comparison(workspace, slot=1, baseline=50),
-        2: _comparison(workspace, slot=2, baseline=80),
+        2: _comparison(workspace, slot=2, baseline=60),
     }
     started = {1: Event(), 2: Event()}
     release = {1: Event(), 2: Event()}
@@ -765,7 +765,7 @@ def test_changing_target_during_compare_rejects_old_score_and_metrics(
         release[2].set()
         qtbot.waitUntil(lambda: workspace.presenter._score_in_flight is None, timeout=10000)
         assert calls == [1, 2]
-        assert recommendations[-1].target_score == 80
+        assert recommendations[-1].target_score == 60
         assert recommendations[-1].score_delta == comparisons[2].delta
         assert workspace.score_text() != "—"
     finally:
